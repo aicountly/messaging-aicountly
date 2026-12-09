@@ -91,7 +91,7 @@ final class DraftAssistant
                 'ok'      => false,
                 'message' => (string) $result['error'],
                 'ai_run_uuid' => $aiRunUuid,
-            ];
+            ] + self::buyCredits($result);
         }
 
         $text = self::stripPreamble((string) $result['text']);
@@ -255,7 +255,7 @@ final class DraftAssistant
                 'kind_note' => 'A model wrote this summary from the transcript. Check it before relying on it.',
                 'message_count' => $thread['count'],
             ]
-            : ['ok' => false, 'message' => (string) $result['error'], 'ai_run_uuid' => $aiRunUuid];
+            : ['ok' => false, 'message' => (string) $result['error'], 'ai_run_uuid' => $aiRunUuid] + self::buyCredits($result);
     }
 
     /**
@@ -307,7 +307,7 @@ final class DraftAssistant
         AiClient::logRun($ctx, $auth, $aiRunUuid, 'translate', $conversationUuid, $result);
 
         if (!$result['ok']) {
-            return ['ok' => false, 'message' => (string) $result['error'], 'ai_run_uuid' => $aiRunUuid];
+            return ['ok' => false, 'message' => (string) $result['error'], 'ai_run_uuid' => $aiRunUuid] + self::buyCredits($result);
         }
 
         $translated = self::stripPreamble((string) $result['text']);
@@ -381,7 +381,7 @@ final class DraftAssistant
         AiClient::logRun($ctx, $auth, $aiRunUuid, 'rewrite_' . $mode, $conversationUuid, $result);
 
         if (!$result['ok']) {
-            return ['ok' => false, 'message' => (string) $result['error'], 'ai_run_uuid' => $aiRunUuid];
+            return ['ok' => false, 'message' => (string) $result['error'], 'ai_run_uuid' => $aiRunUuid] + self::buyCredits($result);
         }
 
         $rewritten = self::stripPreamble((string) $result['text']);
@@ -447,7 +447,7 @@ final class DraftAssistant
         AiClient::logRun($ctx, $auth, $aiRunUuid, 'analyse', (string) $conversation['conversation_uuid'], $interpreted['run'], $grounding['sources']);
 
         if (!$interpreted['ok']) {
-            return ['ok' => false, 'message' => (string) $interpreted['error'], 'ai_run_uuid' => $aiRunUuid];
+            return ['ok' => false, 'message' => (string) $interpreted['error'], 'ai_run_uuid' => $aiRunUuid] + self::buyCredits($interpreted['run']);
         }
 
         $missing = $interpreted['values']['missing_information'] ?? 'none';
@@ -848,5 +848,19 @@ final class DraftAssistant
     private static function disabled(string $message): array
     {
         return ['ok' => false, 'message' => $message, 'disabled' => true];
+    }
+
+    /**
+     * Where AI credits are bought, when buying them would let the person carry on (AiClient sets
+     * `buy_url` for a used-up allowance only); nothing otherwise.
+     *
+     * @param array<string, mixed> $result what AiClient::complete() or interpret()['run'] returned
+     * @return array{buy_url?: string}
+     */
+    private static function buyCredits(array $result): array
+    {
+        $url = $result['buy_url'] ?? null;
+
+        return is_string($url) && $url !== '' ? ['buy_url' => $url] : [];
     }
 }

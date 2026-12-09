@@ -74,6 +74,12 @@ final class AiClient
     public const FEATURE_PROPOSE_JOURNEY = 'journeys.propose';
 
     /**
+     * Where AI credits are bought when Pulse names no page of its own: Manage → Plans & billing →
+     * AI credits. Manage opens it as its #/billing?tab=credits page.
+     */
+    public const BUY_CREDITS_URL = 'https://manage.aicountly.com/billing?tab=credits';
+
+    /**
      * Pulse's model tier per feature.
      *
      * Every one of these was built and tuned on the fast, low-cost model this
@@ -398,7 +404,8 @@ final class AiClient
 
     /**
      * Pulse's answer in the shape the features use, with Messaging's own
-     * message for every failure.
+     * message for every failure. When buying AI credits would let the person
+     * carry on, `buy_url` says where (see buyCreditsAdvice()).
      *
      * @param array{ok: bool, status: int, code: ?string, message: ?string, retryable: bool, data: ?array} $res
      * @return array<string, mixed>
@@ -421,11 +428,16 @@ final class AiClient
             ));
         }
 
+        // Used up, but the person can carry on by buying AI credits: Pulse's own words and where.
+        $credits = $code === null ? null : self::buyCreditsAdvice($res);
+
         return [
             'ok'            => $res['ok'],
             'text'          => $res['ok'] ? trim((string) ($data['text'] ?? '')) : null,
             'json'          => $res['ok'] ? ($data['json'] ?? null) : null,
-            'error'         => $code === null ? null : self::messageFor($code),
+            'error'         => $code === null ? null : ($credits !== null
+                ? 'The assistant is paused. ' . $credits['message'] . ' Write the reply yourself.'
+                : self::messageFor($code)),
             'code'          => $code,
             'run_status'    => $code === null ? 'ok' : self::runStatusFor($code),
             'model'         => isset($data['model']) ? (string) $data['model'] : null,
@@ -434,7 +446,47 @@ final class AiClient
             'pulse_id'      => isset($data['id']) ? (string) $data['id'] : null,
             'input_tokens'  => isset($usage['input_tokens']) ? (int) $usage['input_tokens'] : null,
             'output_tokens' => isset($usage['output_tokens']) ? (int) $usage['output_tokens'] : null,
-        ];
+        ] + ($credits !== null ? ['buy_url' => $credits['buy_url']] : []);
+    }
+
+    /**
+     * A `budget_exhausted` refusal the person can lift by buying AI credits: Pulse says so with
+     * `detail.scope` free (today's free allowance is used and there are no paid credits) or balance
+     * (the paid credits ran out), or by naming a `buy_url`. Pulse's own words when it sent any, with
+     * where credits are bought added when they leave it out. Null for every other refusal, and for
+     * the limits credits do not lift (a person's, a company's or a product's daily cap), which keep
+     * this product's own wording.
+     *
+     * @param array{code?: ?string, message?: ?string, detail?: array{scope?: string, buy_url?: string}} $result
+     * @return array{message: string, buy_url: string}|null
+     */
+    private static function buyCreditsAdvice(array $result): ?array
+    {
+        if (($result['code'] ?? null) !== 'budget_exhausted') {
+            return null;
+        }
+        $detail = is_array($result['detail'] ?? null) ? $result['detail'] : [];
+        $scope = is_string($detail['scope'] ?? null) ? $detail['scope'] : '';
+        $buyUrl = is_string($detail['buy_url'] ?? null) && $detail['buy_url'] !== '' ? $detail['buy_url'] : null;
+        if ($buyUrl === null && !in_array($scope, ['free', 'balance'], true)) {
+            return null;
+        }
+
+        $said = mb_substr(trim(preg_replace('/\s+/u', ' ', (string) ($result['message'] ?? '')) ?? ''), 0, 400);
+        if ($said === '') {
+            $message = 'You have used your AI allowance. To carry on now, buy AI credits in Manage → Plans & billing → AI credits'
+                . ' (the company owner buys them), or wait for the reload at midnight (India time).';
+        } else {
+            $message = preg_match('/[.!?]$/u', $said) === 1 ? $said : $said . '.';
+            if (stripos($message, 'Plans & billing') === false) {
+                $message .= ' AI credits are bought in Manage → Plans & billing → AI credits (the company owner buys them).';
+            }
+            if (stripos($message, 'midnight') === false) {
+                $message .= ' Or wait for the reload at midnight (India time).';
+            }
+        }
+
+        return ['message' => $message, 'buy_url' => $buyUrl ?? self::BUY_CREDITS_URL];
     }
 
     /**

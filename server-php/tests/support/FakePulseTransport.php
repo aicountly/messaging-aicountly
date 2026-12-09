@@ -119,9 +119,9 @@ final class FakePulseTransport
     }
 
     /** An error, shaped like Pulse's (AI_GATEWAY.md §7). */
-    public static function error(int $status, string $code, bool $retryable = false, array $detail = []): array
+    public static function error(int $status, string $code, bool $retryable = false, array $detail = [], ?string $message = null): array
     {
-        $body = ['status' => 0, 'code' => $code, 'message' => 'Pulse says ' . $code . '.', 'retryable' => $retryable];
+        $body = ['status' => 0, 'code' => $code, 'message' => $message ?? 'Pulse says ' . $code . '.', 'retryable' => $retryable];
         if ($detail !== []) {
             $body['detail'] = $detail;
         }
