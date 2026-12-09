@@ -356,7 +356,7 @@ check('a refusal keeps only a safe scope and an https aicountly.com buy link fro
     }
     assertSame(['buy_url' => 'https://aicountly.com/credits'], PulseAiClient::detail(['buy_url' => 'https://aicountly.com/credits']), 'the apex host is fine');
 
-    foreach (['Free', 'free scope', 'free-1', str_repeat('a', 33), '', 7] as $scope) {
+    foreach (['Free', 'free scope', 'free-1', "free\n", str_repeat('a', 33), '', 7] as $scope) {
         assertSame([], PulseAiClient::detail(['scope' => $scope]), 'scope ' . var_export($scope, true) . ': dropped');
     }
     assertSame(['scope' => 'balance'], PulseAiClient::detail(['scope' => 'balance']), 'a plain scope is kept');
