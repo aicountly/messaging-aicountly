@@ -55,6 +55,7 @@ use Aicountly\Api\Env;
  *   ['ok' => bool, 'status' => int, 'code' => ?string, 'message' => ?string, 'retryable' => bool, 'data' => ?array]
  * where data is the gateway's `data` (id, text, json, tool_calls, stop_reason, model,
  * provider, tier, usage, …; for status(): enabled, available, reason, tiers, limits).
+ * A gateway refusal from generate() adds `detail` when Pulse sent a safe part of one (see detail()).
  */
 final class PulseAiClient
 {
@@ -208,7 +209,43 @@ final class PulseAiClient
             return self::result(true, $status, null, null, false, is_array($json['data'] ?? null) ? $json['data'] : null);
         }
 
-        return self::result(false, $status, (string) ($json['code'] ?? 'error'), (string) ($json['message'] ?? "AI Pulse answered HTTP {$status}."), (bool) ($json['retryable'] ?? $status >= 500));
+        $out = self::result(false, $status, (string) ($json['code'] ?? 'error'), (string) ($json['message'] ?? "AI Pulse answered HTTP {$status}."), (bool) ($json['retryable'] ?? $status >= 500));
+        $detail = self::detail($json['detail'] ?? null);
+        if ($detail !== []) {
+            $out['detail'] = $detail;
+        }
+
+        return $out;
+    }
+
+    /**
+     * The part of a refusal's `detail` Messaging passes on: which limit answered (`scope`, for
+     * example user, company, product, balance or free) and where more AI credits are bought
+     * (`buy_url`, an https page on an aicountly.com host only). Nothing else, and never content.
+     *
+     * @return array{scope?: string, buy_url?: string}
+     */
+    public static function detail(mixed $raw): array
+    {
+        if (!is_array($raw)) {
+            return [];
+        }
+        $out = [];
+        $scope = $raw['scope'] ?? null;
+        if (is_string($scope) && preg_match('/^[a-z_]{1,32}$/', $scope) === 1) {
+            $out['scope'] = $scope;
+        }
+        $url = $raw['buy_url'] ?? null;
+        if (is_string($url) && strlen($url) <= 300 && filter_var($url, FILTER_VALIDATE_URL) !== false) {
+            $parts = parse_url($url);
+            $host = strtolower((string) ($parts['host'] ?? ''));
+            if (($parts['scheme'] ?? '') === 'https' && !isset($parts['user']) && !isset($parts['pass'])
+                && ($host === 'aicountly.com' || str_ends_with($host, '.aicountly.com'))) {
+                $out['buy_url'] = $url;
+            }
+        }
+
+        return $out;
     }
 
     /**

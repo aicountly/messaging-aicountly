@@ -45,6 +45,7 @@ import {
 import { useApi, useMutation, usePolledApi } from '../hooks/useApi'
 import { useUrlFilters } from '../hooks/useUrlState'
 import { ApiError, api } from '../services/api'
+import { buyCreditsUrl } from '../services/buyCredits'
 import type {
   BusinessContext,
   ContactSummary,
@@ -884,6 +885,29 @@ function SendRefusal({ error }: { error: ApiError | Error }) {
   )
 }
 
+/**
+ * Why the assistant (draft, translate, rewrite) did not answer. When today's AI allowance is
+ * used up and buying AI credits would let the person carry on, the error carries a buy link
+ * (details.buy_url), shown beside the message.
+ */
+function AssistantRefusal({ error }: { error: ApiError | Error }) {
+  const buyUrl = buyCreditsUrl(error)
+
+  return (
+    <Notice tone="warning">
+      {error.message}
+      {buyUrl && (
+        <>
+          {' '}
+          <a href={buyUrl} target="_blank" rel="noopener noreferrer" data-testid="buy-ai-credits">
+            Buy AI credits
+          </a>
+        </>
+      )}
+    </Notice>
+  )
+}
+
 // ---------------------------------------------------------------------------
 
 function ReplyComposer({
@@ -1099,9 +1123,7 @@ function ReplyComposer({
       )}
 
       {(generateDraft.error || translate.error || rewrite.error) && (
-        <Notice tone="warning">
-          {(generateDraft.error ?? translate.error ?? rewrite.error)?.message}
-        </Notice>
+        <AssistantRefusal error={(generateDraft.error ?? translate.error ?? rewrite.error) as ApiError | Error} />
       )}
 
       {/* The draft's verification, BEFORE the send button. A draft that claims

@@ -75,7 +75,7 @@ final class AiController extends Controller
                 ($result['disabled'] ?? false) ? 403 : 503,
                 ($result['disabled'] ?? false) ? 'ai_disabled' : 'ai_unavailable',
                 (string) $result['message'],
-                ['retryable' => !($result['disabled'] ?? false)],
+                ['retryable' => !($result['disabled'] ?? false)] + self::buyCredits($result),
             );
         }
 
@@ -94,6 +94,7 @@ final class AiController extends Controller
                 ($result['disabled'] ?? false) ? 403 : 503,
                 ($result['disabled'] ?? false) ? 'ai_disabled' : 'ai_unavailable',
                 (string) $result['message'],
+                self::buyCredits($result),
             );
         }
 
@@ -127,7 +128,7 @@ final class AiController extends Controller
                 'error' => [
                     'code'    => ($result['disabled'] ?? false) ? 'ai_disabled' : 'translation_rejected',
                     'message' => (string) $result['message'],
-                    'details' => ['missing' => $result['missing'] ?? []],
+                    'details' => ['missing' => $result['missing'] ?? []] + self::buyCredits($result),
                 ],
                 'message' => (string) $result['message'],
             ]);
@@ -166,6 +167,7 @@ final class AiController extends Controller
                 ($result['disabled'] ?? false) ? 403 : 503,
                 ($result['disabled'] ?? false) ? 'ai_disabled' : 'ai_unavailable',
                 (string) $result['message'],
+                self::buyCredits($result),
             );
         }
 
@@ -185,6 +187,7 @@ final class AiController extends Controller
                 ($result['disabled'] ?? false) ? 403 : 503,
                 ($result['disabled'] ?? false) ? 'ai_disabled' : 'ai_unavailable',
                 (string) $result['message'],
+                self::buyCredits($result),
             );
         }
 
@@ -240,5 +243,19 @@ final class AiController extends Controller
         }
 
         return $conversation;
+    }
+
+    /**
+     * The error's `details.buy_url`: where AI credits are bought, when the allowance is used up
+     * and buying credits would let the person carry on. The web shows it as a "Buy AI credits" link.
+     *
+     * @param array<string, mixed> $result
+     * @return array{buy_url?: string}
+     */
+    private static function buyCredits(array $result): array
+    {
+        $url = $result['buy_url'] ?? null;
+
+        return is_string($url) && $url !== '' ? ['buy_url' => $url] : [];
     }
 }
